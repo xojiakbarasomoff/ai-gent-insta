@@ -161,9 +161,12 @@ class Settings(BaseSettings):
     instagram_max_payload_bytes: int = 1_000_000  # 1 MB safe default
 
     # AI provider
-    ai_provider: str = "mock"  # mock | claude
+    ai_provider: str = "mock"  # mock | claude | gemini
     anthropic_api_key: str = ""
     claude_model: str = "claude-sonnet-4-6"
+    # Google Gemini (free tier) — used when AI_PROVIDER=gemini.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"  # free-tier model (or gemini-1.5-flash)
     ai_timeout_seconds: float = 15.0
     ai_max_tokens: int = 1024
     ai_temperature: Optional[float] = None

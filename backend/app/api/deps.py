@@ -6,7 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.db import get_session  # noqa: F401  (re-exported for routers)
 from app.core.security import require_api_key  # noqa: F401
-from app.services.ai.provider import AIProvider, ClaudeAIProvider, MockAIProvider
+from app.services.ai.provider import (
+    AIProvider,
+    ClaudeAIProvider,
+    GeminiAIProvider,
+    MockAIProvider,
+)
 from app.services.ai.service import AIService
 from app.services.audit.log import AuditLogService
 from app.services.call.session import CallSessionService
@@ -56,8 +61,8 @@ from app.services.voice.tts import (
 
 
 def get_ai_provider() -> AIProvider:
-    """Select the AI provider from AI_PROVIDER (default mock). Fails fast if
-    claude is requested without an API key."""
+    """Select the AI provider from AI_PROVIDER (default mock). Fails fast if a real
+    provider is requested without its API key."""
     if settings.ai_provider == "claude":
         if not settings.anthropic_api_key:
             raise RuntimeError(
@@ -66,6 +71,18 @@ def get_ai_provider() -> AIProvider:
         return ClaudeAIProvider(
             model=settings.claude_model,
             api_key=settings.anthropic_api_key,
+            timeout=settings.ai_timeout_seconds,
+            max_tokens=settings.ai_max_tokens,
+            temperature=settings.ai_temperature,
+        )
+    if settings.ai_provider == "gemini":
+        if not settings.gemini_api_key:
+            raise RuntimeError(
+                "AI_PROVIDER=gemini requires GEMINI_API_KEY to be set"
+            )
+        return GeminiAIProvider(
+            model=settings.gemini_model,
+            api_key=settings.gemini_api_key,
             timeout=settings.ai_timeout_seconds,
             max_tokens=settings.ai_max_tokens,
             temperature=settings.ai_temperature,

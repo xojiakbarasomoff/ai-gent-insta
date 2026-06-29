@@ -86,6 +86,18 @@ _FAITHFULNESS_RU = (
 )
 
 
+def build_grounded_system(request: AIRequest) -> str:
+    """System prompt + medical-faithfulness rules + KB context (shared by all
+    real providers so grounding/safety wording is identical regardless of model)."""
+    ru = request.language.startswith("ru")
+    system = request.system + (_FAITHFULNESS_RU if ru else _FAITHFULNESS_UZ)
+    if request.context:
+        joined = "\n".join(f"- {c}" for c in request.context)
+        label = "База знаний:" if ru else "Bilim bazasi:"
+        system = f"{system}\n{label}\n{joined}"
+    return system
+
+
 class ClaudeAIProvider(AIProvider):
     """Anthropic Claude implementation (enabled via AI_PROVIDER=claude)."""
 
@@ -114,13 +126,7 @@ class ClaudeAIProvider(AIProvider):
         return self._client
 
     def _build_system(self, request: AIRequest) -> str:
-        ru = request.language.startswith("ru")
-        system = request.system + (_FAITHFULNESS_RU if ru else _FAITHFULNESS_UZ)
-        if request.context:
-            joined = "\n".join(f"- {c}" for c in request.context)
-            label = "База знаний:" if ru else "Bilim bazasi:"
-            system = f"{system}\n{label}\n{joined}"
-        return system
+        return build_grounded_system(request)
 
     async def generate(self, request: AIRequest) -> AIResponse:
         client = self._get_client()
@@ -150,4 +156,81 @@ class ClaudeAIProvider(AIProvider):
                 "model": getattr(resp, "model", self._model),
                 "stop_reason": getattr(resp, "stop_reason", None),
             },
+        )
+
+
+class GeminiAIProvider(AIProvider):
+    """Google Gemini implementation (enabled via AI_PROVIDER=gemini).
+
+    Uses the free-tier models (e.g. gemini-2.0-flash / gemini-1.5-flash) through
+    the `google-genai` SDK. The client is injectable so unit tests never touch the
+    network. The same KB grounding + medical-faithfulness rules as Claude apply.
+    """
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        api_key: str,
+        timeout: float = 15.0,
+        max_tokens: int = 1024,
+        temperature: Optional[float] = None,
+        client=None,
+    ) -> None:
+        self._model = model
+        self._api_key = api_key
+        self._timeout = timeout
+        self._max_tokens = max_tokens
+        self._temperature = temperature
+        self._client = client  # injectable for tests; created lazily otherwise
+
+    def _get_client(self):
+        if self._client is None:
+            from google import genai  # lazy import — needs the SDK + key
+
+            self._client = genai.Client(api_key=self._api_key)
+        return self._client
+
+    @staticmethod
+    def _to_contents(messages: list[AIMessage]) -> list[dict]:
+        # Gemini roles are "user" and "model" (assistant -> model).
+        return [
+            {
+                "role": "model" if m.role == "assistant" else "user",
+                "parts": [{"text": m.content}],
+            }
+            for m in messages
+        ]
+
+    def _build_config(self, request: AIRequest) -> dict:
+        config: dict = {
+            "system_instruction": build_grounded_system(request),
+            "max_output_tokens": self._max_tokens,
+        }
+        if self._temperature is not None:
+            config["temperature"] = self._temperature
+        return config
+
+    async def generate(self, request: AIRequest) -> AIResponse:
+        client = self._get_client()
+        try:
+            resp = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._model,
+                    contents=self._to_contents(request.messages),
+                    config=self._build_config(request),
+                ),
+                timeout=self._timeout,
+            )
+        except asyncio.TimeoutError as exc:
+            raise ProviderTimeoutError("AI provider timed out") from exc
+        except Exception as exc:  # never include secrets/payload in the message
+            raise ProviderError(f"AI provider error: {type(exc).__name__}") from exc
+
+        text = getattr(resp, "text", None) or ""
+        return AIResponse(
+            message=text,
+            confidence=None,  # Gemini does not return a calibrated confidence
+            used_sources=[],
+            raw_metadata={"provider": "gemini", "model": self._model},
         )
