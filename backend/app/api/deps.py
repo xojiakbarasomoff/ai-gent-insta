@@ -10,6 +10,10 @@ from app.services.ai.provider import AIProvider, ClaudeAIProvider, MockAIProvide
 from app.services.ai.service import AIService
 from app.services.audit.log import AuditLogService
 from app.services.call.session import CallSessionService
+from app.services.instagram.graph import GraphInstagramProvider
+from app.services.instagram.mock import MockInstagramProvider
+from app.services.instagram.provider import InstagramProvider
+from app.services.instagram.service import InstagramService
 from app.services.knowledge.service import KnowledgeBaseService
 from app.services.operator.availability import MockOperatorAvailability
 from app.services.operator.transfer import OperatorTransferDecisionService
@@ -78,6 +82,52 @@ def build_call_session_service(session: AsyncSession) -> CallSessionService:
         session, MockOperatorAvailability(), audit
     )
     return CallSessionService(session, ai_service, audit, operator)
+
+
+def get_instagram_provider() -> InstagramProvider:
+    """Instagram provider from INSTAGRAM_PROVIDER (default mock). graph is the real
+    Meta path and fails fast without the credentials needed to send replies."""
+    if settings.instagram_provider == "graph":
+        missing = [
+            name
+            for name, val in (
+                ("INSTAGRAM_VERIFY_TOKEN", settings.instagram_verify_token),
+                ("INSTAGRAM_APP_SECRET", settings.instagram_app_secret),
+                ("INSTAGRAM_ACCESS_TOKEN", settings.instagram_access_token),
+                ("INSTAGRAM_ACCOUNT_ID", settings.instagram_account_id),
+            )
+            if not val
+        ]
+        if missing:
+            raise RuntimeError(
+                "INSTAGRAM_PROVIDER=graph requires: " + ", ".join(missing)
+            )
+        return GraphInstagramProvider(
+            verify_token=settings.instagram_verify_token,
+            app_secret=settings.instagram_app_secret,
+            access_token=settings.instagram_access_token,
+            ig_account_id=settings.instagram_account_id,
+            graph_api_base=settings.instagram_graph_api_base,
+            timeout=settings.instagram_send_timeout_seconds,
+        )
+    if settings.instagram_provider == "mock":
+        return MockInstagramProvider(
+            verify_token=settings.instagram_verify_token,
+            app_secret=settings.instagram_app_secret,
+        )
+    raise RuntimeError(
+        f"INSTAGRAM_PROVIDER={settings.instagram_provider} is not implemented (mock|graph)"
+    )
+
+
+def build_instagram_service(
+    session: AsyncSession, provider: InstagramProvider | None = None
+) -> InstagramService:
+    return InstagramService(
+        provider or get_instagram_provider(),
+        build_call_session_service(session),
+        AuditLogService(session),
+    )
 
 
 def get_stt_provider() -> STTProvider:

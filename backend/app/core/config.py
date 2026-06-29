@@ -150,6 +150,16 @@ class Settings(BaseSettings):
     azure_tts_voice_ru: str = "ru-RU-SvetlanaNeural"
     stt_default_languages: str = "uz-UZ,ru-RU"
 
+    # Instagram DM channel — mock default (no Meta creds); graph is real, opt-in.
+    instagram_provider: str = "mock"  # mock | graph
+    instagram_verify_token: str = ""  # GET webhook handshake token (Meta App config)
+    instagram_app_secret: str = ""  # HMAC X-Hub-Signature-256 secret (empty in mock = skip)
+    instagram_access_token: str = ""  # page/IG access token for sending replies (graph)
+    instagram_account_id: str = ""  # IG business account id used in the send endpoint
+    instagram_graph_api_base: str = "https://graph.facebook.com/v21.0"
+    instagram_send_timeout_seconds: float = 15.0
+    instagram_max_payload_bytes: int = 1_000_000  # 1 MB safe default
+
     # AI provider
     ai_provider: str = "mock"  # mock | claude
     anthropic_api_key: str = ""
