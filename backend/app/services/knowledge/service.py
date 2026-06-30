@@ -52,10 +52,18 @@ class KnowledgeSearch(Protocol):
 _STOPWORDS = {
     # uz
     "narx", "narxi", "narxlari", "qancha", "qanaqa", "qanday", "qachon", "pul",
-    "soat", "nechada", "vaqt", "vaqti", "vaqtingiz", "ish", "jadval", "qabul",
-    "manzil", "manzili", "manzilingiz", "qayer", "qayerda", "joylashgan", "borish",
+    "soat", "nechada", "necida", "nechida", "vaqt", "vaqti", "vaqtingiz", "ish",
+    "jadval", "qabul", "manzil", "manzili", "manzilingiz", "qayer", "qayerda",
+    "joylashgan", "borish", "borsam", "borsa", "boraman", "bormoqchiman",
     "klinika", "klinikangiz", "bor", "bormi", "qiling", "iltimos", "men", "sizning",
     "haqida", "kerak", "ber", "bering", "ishlaydi", "ishlaysiz", "ishlaydimi", "ishlay",
+    "bo'ladi", "boladi", "mumkin", "kelsam", "kelsa", "kelaman",
+    "ochiladi", "ochasiz", "ochilasiz", "yopiladi", "yopasiz", "hop", "mayli",
+    # conversational acknowledgements (don't let them act as distinctive tokens)
+    "yaxshi", "rahmat", "raxmat", "rahmatlar", "xop", "xo'p", "tushundim",
+    "tushunarli", "zo'r", "zor", "ajoyib", "albatta", "salom",
+    # ru
+    "спасибо", "хорошо", "ладно", "понятно", "ясно", "ок", "окей", "привет",
     # ru
     "цена", "цены", "стоимость", "сколько", "стоит", "часы", "работы", "график",
     "расписание", "время", "адрес", "где", "находитесь", "находится", "клиника",

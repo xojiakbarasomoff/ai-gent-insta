@@ -45,6 +45,19 @@ services:
       retries: 12
       start_period: 40s
 
+  # Telegram bot (dental Q&A) via long polling — no public webhook needed.
+  # Enable with:  docker compose --profile bot up
+  # Requires TELEGRAM_PROVIDER=bot_api + TELEGRAM_BOT_TOKEN in ../.env.
+  telegram-bot:
+    build: ../backend
+    profiles: ["bot"]
+    env_file: ../.env
+    depends_on:
+      backend:
+        condition: service_healthy   # ensures migrations have run
+    command: python -m app.services.telegram.polling
+    restart: unless-stopped
+
   frontend:
     build:
       context: ../frontend

@@ -6,11 +6,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.db import get_session  # noqa: F401  (re-exported for routers)
 from app.core.security import require_api_key  # noqa: F401
-from app.services.ai.provider import AIProvider, ClaudeAIProvider, MockAIProvider
+from app.services.ai.provider import (
+    AIProvider,
+    ClaudeAIProvider,
+    GeminiAIProvider,
+    MockAIProvider,
+)
 from app.services.ai.service import AIService
 from app.services.audit.log import AuditLogService
 from app.services.call.session import CallSessionService
+from app.services.instagram.provider import (
+    GraphInstagramProvider,
+    InstagramProvider,
+    MockInstagramProvider,
+)
+from app.services.instagram.service import InstagramService
 from app.services.knowledge.service import KnowledgeBaseService
+from app.services.telegram.provider import (
+    BotApiTelegramProvider,
+    MockTelegramProvider,
+    TelegramProvider,
+)
+from app.services.telegram.service import TelegramService
 from app.services.operator.availability import MockOperatorAvailability
 from app.services.operator.transfer import OperatorTransferDecisionService
 from app.services.telephony.mock import MockTelephonyProvider
@@ -52,8 +69,8 @@ from app.services.voice.tts import (
 
 
 def get_ai_provider() -> AIProvider:
-    """Select the AI provider from AI_PROVIDER (default mock). Fails fast if
-    claude is requested without an API key."""
+    """Select the AI provider from AI_PROVIDER (default mock). Fails fast if a
+    real provider (claude/gemini) is requested without its API key."""
     if settings.ai_provider == "claude":
         if not settings.anthropic_api_key:
             raise RuntimeError(
@@ -62,6 +79,18 @@ def get_ai_provider() -> AIProvider:
         return ClaudeAIProvider(
             model=settings.claude_model,
             api_key=settings.anthropic_api_key,
+            timeout=settings.ai_timeout_seconds,
+            max_tokens=settings.ai_max_tokens,
+            temperature=settings.ai_temperature,
+        )
+    if settings.ai_provider == "gemini":
+        if not settings.google_api_key:
+            raise RuntimeError(
+                "AI_PROVIDER=gemini requires GOOGLE_API_KEY to be set"
+            )
+        return GeminiAIProvider(
+            model=settings.gemini_model,
+            api_key=settings.google_api_key,
             timeout=settings.ai_timeout_seconds,
             max_tokens=settings.ai_max_tokens,
             temperature=settings.ai_temperature,
@@ -78,6 +107,65 @@ def build_call_session_service(session: AsyncSession) -> CallSessionService:
         session, MockOperatorAvailability(), audit
     )
     return CallSessionService(session, ai_service, audit, operator)
+
+
+def get_instagram_provider() -> InstagramProvider:
+    """Select the Instagram channel provider from INSTAGRAM_PROVIDER (default
+    mock). graph is opt-in and fails fast without an app secret + page token."""
+    if settings.instagram_provider == "graph":
+        if not settings.instagram_app_secret:
+            raise RuntimeError(
+                "INSTAGRAM_PROVIDER=graph requires INSTAGRAM_APP_SECRET to be set"
+            )
+        if not settings.instagram_page_access_token:
+            raise RuntimeError(
+                "INSTAGRAM_PROVIDER=graph requires INSTAGRAM_PAGE_ACCESS_TOKEN to be set"
+            )
+        return GraphInstagramProvider(
+            app_secret=settings.instagram_app_secret,
+            page_access_token=settings.instagram_page_access_token,
+            graph_base_url=settings.instagram_graph_base_url,
+            api_version=settings.instagram_api_version,
+            timeout=settings.instagram_send_timeout_seconds,
+        )
+    return MockInstagramProvider(app_secret=settings.instagram_app_secret)
+
+
+def build_instagram_service(
+    session: AsyncSession, *, provider: InstagramProvider | None = None
+) -> InstagramService:
+    return InstagramService(
+        provider=provider or get_instagram_provider(),
+        call_sessions=build_call_session_service(session),
+        audit=AuditLogService(session),
+    )
+
+
+def get_telegram_provider() -> TelegramProvider:
+    """Select the Telegram channel provider from TELEGRAM_PROVIDER (default mock).
+    bot_api is opt-in and fails fast without a bot token."""
+    if settings.telegram_provider == "bot_api":
+        if not settings.telegram_bot_token:
+            raise RuntimeError(
+                "TELEGRAM_PROVIDER=bot_api requires TELEGRAM_BOT_TOKEN to be set"
+            )
+        return BotApiTelegramProvider(
+            bot_token=settings.telegram_bot_token,
+            secret_token=settings.telegram_secret_token,
+            api_base_url=settings.telegram_api_base_url,
+            timeout=settings.telegram_send_timeout_seconds,
+        )
+    return MockTelegramProvider(secret_token=settings.telegram_secret_token)
+
+
+def build_telegram_service(
+    session: AsyncSession, *, provider: TelegramProvider | None = None
+) -> TelegramService:
+    return TelegramService(
+        provider=provider or get_telegram_provider(),
+        call_sessions=build_call_session_service(session),
+        audit=AuditLogService(session),
+    )
 
 
 def get_stt_provider() -> STTProvider:

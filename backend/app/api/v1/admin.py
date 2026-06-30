@@ -48,6 +48,7 @@ from app.services.callbacks.service import (
     CallbackTaskService,
 )
 from app.services.knowledge.seed import seed_demo_clinic
+from app.services.knowledge.seed_dental import seed_dental_clinic
 from app.services.knowledge.service import KnowledgeBaseService
 
 router = APIRouter()
@@ -384,18 +385,38 @@ async def list_knowledge_items(
 
 @router.post("/knowledge/seed")
 async def seed(
+    dataset: str = "demo",
     session: AsyncSession = Depends(get_session),
     user: AdminUser = Depends(_SUPER),
 ) -> dict:
-    count = await seed_demo_clinic(session)
+    """Seed the knowledge base. dataset=demo (urology) | dental (stomatologiya,
+    backs the Telegram bot). Both are idempotent (skip if the KB is non-empty)."""
+    if dataset not in ("demo", "dental"):
+        raise HTTPException(status_code=422, detail="dataset must be 'demo' or 'dental'")
+    seeder = seed_dental_clinic if dataset == "dental" else seed_demo_clinic
+    count = await seeder(session)
+    # Seeding is idempotent: it inserts nothing when the KB already has items. Make
+    # that explicit so an operator isn't misled into thinking 'dental' was loaded
+    # when prior (e.g. demo) data is already present.
+    skipped = count == 0
     await AuditLogService(session).record(
         AuditEvent.ADMIN_ACTION,
         actor=user.email,
         actor_user_id=user.id,
-        data={"action": "knowledge_seed", "user_id": user.id, "inserted": count},
+        data={
+            "action": "knowledge_seed",
+            "dataset": dataset,
+            "user_id": user.id,
+            "inserted": count,
+        },
     )
     await session.commit()
-    return {"status": "ok", "inserted": count}
+    return {
+        "status": "skipped" if skipped else "ok",
+        "dataset": dataset,
+        "inserted": count,
+        "note": "knowledge base already has items; nothing inserted" if skipped else None,
+    }
 
 
 # --- KB mutations (super_admin, admin) --------------------------------------

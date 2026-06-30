@@ -5,6 +5,7 @@ operator transfer decision engine. No business logic lives in route handlers.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
@@ -115,7 +116,12 @@ class CallSessionService:
         return CallStart(call=call, greeting=greeting, language=lang)
 
     async def handle_message(
-        self, *, call_id: int, text: str, language: str | None = None
+        self,
+        *,
+        call_id: int,
+        text: str,
+        language: str | None = None,
+        system_prompt_for: Callable[[str], str] | None = None,
     ) -> MessageOutcome:
         call = await self._get_call(call_id)
 
@@ -138,8 +144,14 @@ class CallSessionService:
 
         history = self._history_for_llm(call)
 
+        # Resolve the system prompt against the EFFECTIVE language (chosen here),
+        # so a channel's persona prompt always matches the reply language.
+        system_prompt = system_prompt_for(effective) if system_prompt_for else None
         result: AIResult = await self._ai.respond(
-            history=history, user_text=text, language=effective
+            history=history,
+            user_text=text,
+            language=effective,
+            system_prompt=system_prompt,
         )
 
         self._session.add(Transcript(call_id=call_id, role="user", text=text))

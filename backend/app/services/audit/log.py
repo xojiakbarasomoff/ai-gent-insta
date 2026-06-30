@@ -62,6 +62,12 @@ class AuditEvent(str, Enum):
     AUDIO_RECORDING_DELETED = "audio_recording_deleted"
     TELEPHONY_CALL_STARTED = "telephony_call_started"
     TELEPHONY_CALL_PROCESSED = "telephony_call_processed"
+    INSTAGRAM_MESSAGE_RECEIVED = "instagram_message_received"
+    INSTAGRAM_REPLY_SENT = "instagram_reply_sent"
+    INSTAGRAM_REPLY_FAILED = "instagram_reply_failed"
+    TELEGRAM_MESSAGE_RECEIVED = "telegram_message_received"
+    TELEGRAM_REPLY_SENT = "telegram_reply_sent"
+    TELEGRAM_REPLY_FAILED = "telegram_reply_failed"
 
 
 class AuditLogService:

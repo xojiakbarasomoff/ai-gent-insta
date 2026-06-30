@@ -27,6 +27,10 @@ telephony = [
     "twilio>=9.3",
     "azure-cognitiveservices-speech>=1.41",
 ]
+# Google Gemini AI provider — opt-in; tests use a fake client, not this SDK.
+gemini = [
+    "google-genai>=0.3",
+]
 # Real STT (OpenAI Whisper) — opt-in; not needed for mock mode or tests.
 stt = [
     "openai>=1.0",

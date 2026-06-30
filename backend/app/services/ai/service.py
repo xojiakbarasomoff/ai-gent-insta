@@ -72,6 +72,7 @@ class AIService:
         user_text: str,
         language: str,
         ai_confidence: float | None = None,
+        system_prompt: str | None = None,
     ) -> AIResult:
         # 1) Safety first — never reaches the provider on a blocked request.
         decision = self._guard.evaluate(user_text, language)
@@ -103,7 +104,7 @@ class AIService:
         try:
             response = await self._provider.generate(
                 AIRequest(
-                    system=system_prompt_for(language),
+                    system=system_prompt or system_prompt_for(language),
                     messages=[*history, AIMessage(role="user", content=user_text)],
                     context=context,
                     language=language,

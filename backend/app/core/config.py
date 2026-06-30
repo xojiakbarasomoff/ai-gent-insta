@@ -29,6 +29,27 @@ class Settings(BaseSettings):
     api_key: str = "change-me-admin-api-key"
     cors_allow_origins: str = "*"  # comma-separated origins for the browser frontend
 
+    # Instagram DM channel — mock default (no creds, no network). Switch to
+    # "graph" (Meta Graph API) once an app secret + page access token are set.
+    instagram_provider: str = "mock"  # mock | graph
+    instagram_app_secret: str = ""  # verifies X-Hub-Signature-256 (never logged)
+    instagram_verify_token: str = ""  # GET subscription handshake token
+    instagram_page_access_token: str = ""  # outbound Send API token (never logged)
+    instagram_graph_base_url: str = "https://graph.instagram.com"
+    instagram_api_version: str = "v21.0"
+    instagram_max_payload_bytes: int = 1_000_000  # 1 MB safe default
+    instagram_send_timeout_seconds: float = 10.0
+
+    # Telegram bot channel — mock default (no creds, no network). Switch to
+    # "bot_api" (Telegram Bot API) once a bot token is set. Scope: dental-only
+    # Q&A for now. The bot token / secret are NEVER logged.
+    telegram_provider: str = "mock"  # mock | bot_api
+    telegram_bot_token: str = ""  # BotFather token (outbound sendMessage; never logged)
+    telegram_secret_token: str = ""  # optional X-Telegram-Bot-Api-Secret-Token check
+    telegram_api_base_url: str = "https://api.telegram.org"
+    telegram_max_payload_bytes: int = 1_000_000  # 1 MB safe default
+    telegram_send_timeout_seconds: float = 10.0
+
     # Database
     database_url: str = "postgresql+asyncpg://postgres:postgres@postgres:5432/callcenter"
     database_url_sync: str = "postgresql+psycopg://postgres:postgres@postgres:5432/callcenter"
@@ -151,9 +172,12 @@ class Settings(BaseSettings):
     stt_default_languages: str = "uz-UZ,ru-RU"
 
     # AI provider
-    ai_provider: str = "mock"  # mock | claude
+    ai_provider: str = "mock"  # mock | claude | gemini
     anthropic_api_key: str = ""
     claude_model: str = "claude-sonnet-4-6"
+    # Google Gemini (only used when AI_PROVIDER=gemini; fails fast without a key).
+    google_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
     ai_timeout_seconds: float = 15.0
     ai_max_tokens: int = 1024
     ai_temperature: Optional[float] = None

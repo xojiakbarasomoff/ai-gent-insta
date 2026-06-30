@@ -86,6 +86,21 @@ _FAITHFULNESS_RU = (
 )
 
 
+def build_grounded_system(request: AIRequest) -> str:
+    """System prompt + medical-faithfulness rules + KB grounding context.
+
+    Shared by every real provider so the safety/grounding contract is identical
+    regardless of which LLM (Claude, Gemini, ...) generates the reply.
+    """
+    ru = request.language.startswith("ru")
+    system = request.system + (_FAITHFULNESS_RU if ru else _FAITHFULNESS_UZ)
+    if request.context:
+        joined = "\n".join(f"- {c}" for c in request.context)
+        label = "База знаний:" if ru else "Bilim bazasi:"
+        system = f"{system}\n{label}\n{joined}"
+    return system
+
+
 class ClaudeAIProvider(AIProvider):
     """Anthropic Claude implementation (enabled via AI_PROVIDER=claude)."""
 
@@ -114,16 +129,9 @@ class ClaudeAIProvider(AIProvider):
         return self._client
 
     def _build_system(self, request: AIRequest) -> str:
-        ru = request.language.startswith("ru")
-        system = request.system + (_FAITHFULNESS_RU if ru else _FAITHFULNESS_UZ)
-        if request.context:
-            joined = "\n".join(f"- {c}" for c in request.context)
-            label = "База знаний:" if ru else "Bilim bazasi:"
-            system = f"{system}\n{label}\n{joined}"
-        return system
+        return build_grounded_system(request)
 
     async def generate(self, request: AIRequest) -> AIResponse:
-        client = self._get_client()
         kwargs = dict(
             model=self._model,
             max_tokens=self._max_tokens,
@@ -134,6 +142,9 @@ class ClaudeAIProvider(AIProvider):
         if self._temperature is not None:
             kwargs["temperature"] = self._temperature
         try:
+            # _get_client() can raise (missing SDK / bad key) — keep it inside the
+            # try so it maps to ProviderError -> safe operator transfer.
+            client = self._get_client()
             resp = await asyncio.wait_for(client.messages.create(**kwargs), timeout=self._timeout)
         except asyncio.TimeoutError as exc:
             raise ProviderTimeoutError("AI provider timed out") from exc
@@ -149,5 +160,89 @@ class ClaudeAIProvider(AIProvider):
                 "provider": "claude",
                 "model": getattr(resp, "model", self._model),
                 "stop_reason": getattr(resp, "stop_reason", None),
+            },
+        )
+
+
+class GeminiAIProvider(AIProvider):
+    """Google Gemini implementation (enabled via AI_PROVIDER=gemini).
+
+    Uses the `google-genai` SDK with an injectable client so unit tests never
+    touch the network. Config is passed as plain dicts (no SDK types imported in
+    `generate`), so tests can run with a fake client and without the SDK
+    installed. The grounding/safety system prompt is the SAME one Claude uses
+    (build_grounded_system), so the medical-safety contract is provider-agnostic.
+    """
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        api_key: str,
+        timeout: float = 15.0,
+        max_tokens: int = 1024,
+        temperature: Optional[float] = None,
+        client=None,
+    ) -> None:
+        self._model = model
+        self._api_key = api_key
+        self._timeout = timeout
+        self._max_tokens = max_tokens
+        self._temperature = temperature
+        self._client = client  # injectable for tests; created lazily otherwise
+
+    def _get_client(self):
+        if self._client is None:
+            from google import genai  # imported lazily; needs the SDK + key
+
+            self._client = genai.Client(api_key=self._api_key)
+        return self._client
+
+    def _build_config(self, request: AIRequest) -> dict:
+        config: dict = {
+            "system_instruction": build_grounded_system(request),
+            "max_output_tokens": self._max_tokens,
+        }
+        if self._temperature is not None:
+            config["temperature"] = self._temperature
+        return config
+
+    @staticmethod
+    def _build_contents(request: AIRequest) -> list[dict]:
+        # Gemini roles are "user" / "model" (assistant -> model).
+        return [
+            {
+                "role": "model" if m.role == "assistant" else "user",
+                "parts": [{"text": m.content}],
+            }
+            for m in request.messages
+        ]
+
+    async def generate(self, request: AIRequest) -> AIResponse:
+        try:
+            # _get_client() can raise (missing SDK / bad key) — keep it inside the
+            # try so it maps to ProviderError -> safe operator transfer.
+            client = self._get_client()
+            resp = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._model,
+                    contents=self._build_contents(request),
+                    config=self._build_config(request),
+                ),
+                timeout=self._timeout,
+            )
+        except asyncio.TimeoutError as exc:
+            raise ProviderTimeoutError("AI provider timed out") from exc
+        except Exception as exc:  # never include secrets/payload in the message
+            raise ProviderError(f"AI provider error: {type(exc).__name__}") from exc
+
+        text = getattr(resp, "text", "") or ""
+        return AIResponse(
+            message=text,
+            confidence=None,  # Gemini does not return a calibrated confidence
+            used_sources=[],
+            raw_metadata={
+                "provider": "gemini",
+                "model": getattr(resp, "model_version", None) or self._model,
             },
         )

@@ -18,9 +18,11 @@ node_modules/
 out/
 npm-debug.log*
 
-# Docker / data
+# Docker / data (local SQLite + any runtime data dir — may hold patient transcripts)
 infra/data/
+backend/data/
 *.sqlite3
+*.db
 
 # OS / editor
 .DS_Store

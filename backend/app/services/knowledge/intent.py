@@ -36,7 +36,9 @@ FACTUAL_INTENTS = {
 _INTENT_KEYWORDS: list[tuple[KBIntent, list[str]]] = [
     (KBIntent.ADDRESS, ["manzil", "qayer", "qanday borish", "адрес", "где наход", "где вы", "как добрат"]),
     (KBIntent.SCHEDULE, ["ish vaqt", "soat nec", "qachon", "jadval", "qabul vaqt", "ochiq",
-                         "часы работ", "график", "расписан", "во сколько", "когда работа", "время приём"]),
+                         "ochil", "yopil", "nechida", "necida",
+                         "часы работ", "график", "расписан", "во сколько", "когда работа",
+                         "когда откр", "во сколько откр", "время приём"]),
     (KBIntent.PRICE, ["narx", "qancha", "necha pul", "pul", "цена", "сколько стоит", "стоит", "стоимость"]),
     (KBIntent.PREPARATION, ["tayyorgarlik", "tayyorlan", "подготов"]),
     (KBIntent.DOCTOR, ["shifokor", "doktor", "врач", "доктор", "mutaxassis", "специалист"]),

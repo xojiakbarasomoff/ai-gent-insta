@@ -12,7 +12,9 @@ WORKDIR /app
 
 # Copy the whole package first so the editable install can discover `app`.
 COPY . .
-RUN pip install --upgrade pip && pip install -e ".[dev]"
+# Include the gemini extra so AI_PROVIDER=gemini works in-container (e.g. the
+# telegram-bot service); the SDK is unused under the default AI_PROVIDER=mock.
+RUN pip install --upgrade pip && pip install -e ".[dev,gemini]"
 
 EXPOSE 8000
 # Compose overrides this to run migrations first; this is the plain default.
